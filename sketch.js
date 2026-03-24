@@ -30,6 +30,10 @@ let playerAnis = {
 let ground, groundDeep;
 let groundImg, groundDeepImg;
 
+let doubleJumpEnabled = true;
+let jumpCount = 0;
+const MAX_JUMP_COUNT = 2;
+
 let attacking = false; // track if the player is attacking
 let attackFrameCounter = 0; // tracking attack animation
 
@@ -63,7 +67,9 @@ const FRAME_W = 32,
 const MAP_START_Y = VIEWH - TILE_H * 4;
 
 // gravity
-const GRAVITY = 10;
+const GRAVITY_EARTH = 10;
+const GRAVITY_MOON = 2;
+let moonGravityEnabled = false;
 
 function preload() {
   // --- IMAGES ---
@@ -86,7 +92,7 @@ function setup() {
   // needed to correct an visual artifacts from attempted antialiasing
   allSprites.pixelPerfect = true;
 
-  world.gravity.y = GRAVITY;
+  world.gravity.y = moonGravityEnabled ? GRAVITY_MOON : GRAVITY_EARTH;
 
   // Try to start background music immediately.
   if (musicSfx) musicSfx.setLoop(true);
@@ -154,6 +160,17 @@ function startMusicIfNeeded() {
 
 function keyPressed() {
   startMusicIfNeeded();
+
+  // toggle moon gravity for debugging
+  if (key && (key === 'm' || key === 'M')) {
+    moonGravityEnabled = !moonGravityEnabled;
+    world.gravity.y = moonGravityEnabled ? GRAVITY_MOON : GRAVITY_EARTH;
+  }
+
+  // toggle double jump in debug mode
+  if (key && (key === 'j' || key === 'J')) {
+    doubleJumpEnabled = !doubleJumpEnabled;
+  }
 }
 
 function mousePressed() {
@@ -172,6 +189,23 @@ function draw() {
   image(bgImg, 0, 0, bgImg.width, bgImg.height);
   camera.on();
 
+  // --- DEBUG GRAVITY STATE ---
+  world.gravity.y = moonGravityEnabled ? GRAVITY_MOON : GRAVITY_EARTH;
+
+  // --- DEBUG PANEL ---
+  camera.off();
+  fill(0, 0, 0, 170);
+  noStroke();
+  rect(4, 4, 170, 60, 4);
+  fill(255);
+  textSize(10);
+  textAlign(LEFT, TOP);
+  text(`Moon Gravity: ${moonGravityEnabled ? 'ON' : 'OFF'}`, 10, 10);
+  text(`Gravity value: ${world.gravity.y.toFixed(2)}`, 10, 22);
+  text(`Double jump: ${doubleJumpEnabled ? 'ON' : 'OFF'}`, 10, 34);
+  text('M gravity, J double-jump', 10, 46);
+  camera.on();
+
   // --- PLAYER CONTROLS ---
   // first check to see if the player is on the ground
   let grounded = sensor.overlapping(ground);
@@ -187,8 +221,14 @@ function draw() {
   }
 
   // -- JUMP --
-  if (grounded && kb.presses("up")) {
+  if (grounded) {
+    jumpCount = 0; // reset jump count when on ground
+  }
+
+  const allowedJumps = doubleJumpEnabled ? MAX_JUMP_COUNT : 1;
+  if (kb.presses("up") && jumpCount < allowedJumps) {
     player.vel.y = -4;
+    jumpCount++;
     if (jumpSfx) jumpSfx.play();
   }
 
@@ -221,4 +261,15 @@ function draw() {
 
   // --- KEEP IN VIEW ---
   player.pos.x = constrain(player.pos.x, FRAME_W / 2, VIEWW - FRAME_W / 2);
+
+  // constrain vertical position to stay within the window too
+  const minY = FRAME_H / 2;
+  const maxY = VIEWH - FRAME_H / 2;
+  if (player.pos.y < minY) {
+    player.pos.y = minY;
+    player.vel.y = 0;
+  } else if (player.pos.y > maxY) {
+    player.pos.y = maxY;
+    player.vel.y = 0;
+  }
 }
